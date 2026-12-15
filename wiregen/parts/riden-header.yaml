@@ -1,0 +1,32 @@
+id: riden-header
+name: Riden Header
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  Riden Dongle Header, with eight pins.
+width: 95
+height: 100
+pins:
+  # left header, top to bottom
+  - { name: "NC", side: left, number: "1" }
+  - { name: "3V3", side: left, number: "3" }
+  - { name: "EN", side: left, number: "5" }
+  - { name: "GND", side: left, number: "7" }
+
+  # right header, top to bottom
+  - { name: "NC", side: right, number: "2" }
+  - { name: "TXD", side: right, number: "4" }
+  - { name: "RXD", side: right, number: "6" }
+  - { name: "5V", side: right, number: "8" }
+
+decorations:
+  # pins
+  - { type: dot, at: [0.41, 0.25], r: 4 }
+  - { type: dot, at: [0.41, 0.415], r: 4 }
+  - { type: dot, at: [0.41, 0.58], r: 4 }
+  - { type: dot, at: [0.41, 0.745], r: 4 }
+  - { type: dot, at: [0.61, 0.25], r: 4 }
+  - { type: dot, at: [0.61, 0.415], r: 4 }
+  - { type: dot, at: [0.61, 0.58], r: 4 }
+  - { type: dot, at: [0.61, 0.745], r: 4 }

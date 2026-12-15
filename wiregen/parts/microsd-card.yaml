@@ -1,0 +1,21 @@
+id: microsd-card
+name: microsd-card
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  MicroSD card slot pcb.
+width: 150
+height: 100
+pins:
+  # right header, top to bottom
+  - { name: "3V3", side: right, number: "1" }
+  - { name: "CS", side: right, number: "2" }
+  - { name: "MOSI", side: right, number: "3" }
+  - { name: "CLK", side: right, number: "4" }
+  - { name: "MISO", side: right, number: "5" }
+  - { name: "GND", side: right, number: "6" }
+
+decorations:
+  # slot
+  - { type: can, at: [0.15, 0.50], w: 100.0, h: 100 }

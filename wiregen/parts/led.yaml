@@ -1,0 +1,19 @@
+id: led
+name: led
+name: LED
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  LED, with two pins.
+width: 60
+height: 50
+pins:
+  # left header
+  - { name: "A", side: left, number: "1" }
+  # right header
+  - { name: "K", side: right, number: "2" }
+
+decorations:
+  # resistor body
+  - { type: dot, at: [0.50, 0.50], r: 5.0 }

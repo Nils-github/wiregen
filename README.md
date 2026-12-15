@@ -301,6 +301,7 @@ referenced by id. Bundled parts:
 | `pico2` | Raspberry Pi Pico 2 (RP2350), 40-pin board. |
 | `pcm1808` | PCM1808 stereo ADC, bare 14-pin TSSOP IC. |
 | `pcm1808_board` | The common purple PCM1808 breakout board. |
+| `wt32-eth01` | WT32-ETH01 ESP32 Ethernet module with RJ45 and dual headers. |
 
 ### A part definition
 

@@ -1,0 +1,18 @@
+id: resistor
+name: resistor
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  Resistor, with two pins.
+width: 60
+height: 50
+pins:
+  # left header
+  - { name: "1", side: left, number: "1" }
+  # right header
+  - { name: "2", side: right, number: "2" }
+
+decorations:
+  # resistor body
+  - { type: resistor, at: [0.50, 0.50], w: 15.0, h: 7.0 }

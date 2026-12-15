@@ -1,0 +1,18 @@
+id: 100uF-elco
+name: 100uF-elco
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  100uF Electrolytic capacitor, with two pins.
+width: 90
+height: 90
+pins:
+  # left header
+  - { name: "+", side: top, number: "1" }
+  # right header
+  - { name: "-", side: bottom, number: "2" }
+
+decorations:
+  # capacitor body
+  - { type: cap, at: [0.50, 0.50], rot: -90, r: 20, label: "100 16V VT" }

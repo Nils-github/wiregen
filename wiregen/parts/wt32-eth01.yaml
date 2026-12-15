@@ -1,0 +1,54 @@
+id: wt32-eth01
+name: WT32-ETH01 Ethernet Module
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  WT32-ETH01 ESP32 Ethernet module with an RJ45 connector, 5 V/3.3 V pins,
+  reset enable pins, and GPIO headers. Pin labels and functions follow the
+  espboards.net WT32-ETH01 pinout diagram.
+width: 180
+height: 260
+pins:
+  # left header, top to bottom
+  - { name: GND, side: left, signal: power, net: gnd, number: "GND" }
+  - { name: GPIO2, side: left, signal: gpio, number: "2" }
+  - { name: GPIO4, side: left, signal: gpio, number: "4" }
+  - { name: GPIO35, side: left, signal: gpio, dir: in, number: "35" }
+  - { name: GPIO12, side: left, signal: gpio, number: "12" }
+  - { name: GPIO14, side: left, signal: gpio, number: "14" }
+  - { name: GPIO15, side: left, signal: gpio, number: "15" }
+  - { name: GPIO36, side: left, signal: gpio, dir: in, number: "36" }
+  - { name: GPIO39, side: left, signal: gpio, dir: in, number: "39" }
+  - { name: GND, side: left, signal: power, net: gnd, number: "GND" }
+  - { name: GPIO0, side: left, signal: gpio, number: "0" }
+  - { name: GPIO3, side: left, signal: uart, role: rxd, dir: in, number: "3" }
+  - { name: GPIO1, side: left, signal: uart, role: txd, dir: out, number: "1" }
+
+  # right header, top to bottom
+  - { name: LINK, side: right, signal: gpio, dir: out, role: link, number: "LINK" }
+  - { name: "5V", side: right, signal: power, net: 5v, dir: power, number: "5V" }
+  - { name: GND, side: right, signal: power, net: gnd, number: "GND" }
+  - { name: "3V3", side: right, signal: power, net: 3v3, dir: power, number: "3V3" }
+  - { name: GND, side: right, signal: power, net: gnd, number: "GND" }
+  - { name: GPIO17, side: right, signal: uart, role: txd, dir: out, number: "17" }
+  - { name: GPIO5, side: right, signal: uart, role: rxd, dir: in, number: "5" }
+  - { name: GPIO33, side: right, signal: gpio, number: "33" }
+  - { name: GPIO32, side: right, signal: gpio, number: "32" }
+  - { name: EN, side: right, signal: gpio, role: reset, dir: in, number: "EN" }
+  - { name: "3V3", side: right, signal: power, net: 3v3, dir: power, number: "3V3" }
+  - { name: GND, side: right, signal: power, net: gnd, number: "GND" }
+  - { name: EN, side: right, signal: gpio, role: reset, dir: in, number: "EN" }
+
+decorations:
+  # RJ45/Ethernet jack at the top
+  - { type: can, at: [0.5, 0.1], w: 100, h: 125, label: "RJ45" }
+  # status indicators
+  - { type: dot, at: [0.72, 0.40], r: 4 }
+  - { type: dot, at: [0.72, 0.49], r: 4 }
+  - { type: dot, at: [0.72, 0.54], r: 4 }
+  # ESP32 module
+  - { type: can, at: [0.5, 0.72], w: 90, h: 100, label: "WT32-S1" }
+  # two mounting holes in the corners
+  - { type: hole, at: [0.08, 0.04], r: 8 }
+  - { type: hole, at: [0.92, 0.04], r: 8 }

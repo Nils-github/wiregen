@@ -1,0 +1,22 @@
+id: switch
+name: switch SPDT
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  Switch SPDT, single-pole double-throw, with three pins.
+width: 60
+height: 100
+pins:
+  # right header, top to bottom
+  - { name: "NO", side: right, number: "NO" }
+  - { name: "COM", side: right, number: "COM" }
+  - { name: "NC", side: right, number: "NC" }
+
+decorations:
+  # status indicators
+  - { type: dot, at: [0.3, 0.30], r: 4 }
+  - { type: dot, at: [0.3, 0.50], r: 4 }
+  - { type: dot, at: [0.3, 0.70], r: 4 }
+  # contact
+  - { type: can, at: [0.15, 0.60], w: 7.0, h: 30 }
