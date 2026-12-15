@@ -328,6 +328,16 @@ def _pad(pin, fill, stroke, number=None, num_color="#3f3f46") -> str:
                 f'<text x="{x+NUMPAD_W/2:.1f}" y="{pin.y+3:.1f}" '
                 f'text-anchor="middle" font-size="8" font-weight="600" '
                 f'fill="{num_color}">{escape(number)}</text>')
+    if number and pin.side in ("top", "bottom"):
+        x = pin.x - NUMPAD_H / 2
+        y = pin.y - (NUMPAD_W - 4) if pin.side == "top" else pin.y - 4
+        number_y = y + NUMPAD_W / 2 + 3
+        return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{NUMPAD_H:.1f}" '
+                f'height="{NUMPAD_W:.1f}" rx="2.5" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="1"/>'
+                f'<text x="{pin.x:.1f}" y="{number_y:.1f}" '
+                f'text-anchor="middle" font-size="8" font-weight="600" '
+                f'fill="{num_color}">{escape(number)}</text>')
     if pin.side in ("left", "right"):
         x = pin.x - PAD_W / 2
         y = pin.y - PAD_H / 2

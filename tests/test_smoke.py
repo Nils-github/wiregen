@@ -11,6 +11,7 @@ from wiregen.theme import THEMES, get_theme
 from wiregen.validate import validate
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "pcm1808_to_dspi.yaml"
+WT32_EXAMPLE = Path(__file__).parent.parent / "examples" / "wt32-eth01.yaml"
 
 
 def _load():
@@ -24,6 +25,7 @@ def test_library_loads():
     assert "pico2" in lib.ids()
     assert "pcm1808" in lib.ids()          # bare IC
     assert "pcm1808_board" in lib.ids()    # purple breakout
+    assert "wt32-eth01" in lib.ids()
 
 
 def test_board_has_purple_substrate():
@@ -37,6 +39,24 @@ def test_example_validates_clean():
     diagram, lib = _load()
     issues = validate(diagram, lib)
     assert [i for i in issues if i.severity == "error"] == []
+
+
+def test_wt32_example_validates_and_renders():
+    lib = Library.load()
+    diagram = Diagram.model_validate(yaml.safe_load(WT32_EXAMPLE.read_text()))
+    assert [i for i in validate(diagram, lib) if i.severity == "error"] == []
+    svg = render(build(diagram, lib))
+    assert "WT32-ETH01" in svg
+
+
+def test_top_and_bottom_pin_numbers_render():
+    lib = Library.load()
+    diagram = Diagram.model_validate({
+        "parts": {"cap": {"part": "100uF-elco"}},
+    })
+    svg = render(build(diagram, lib))
+    assert ">1</text>" in svg
+    assert ">2</text>" in svg
 
 
 def test_example_renders_svg():
