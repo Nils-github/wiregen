@@ -8,7 +8,7 @@ from wiregen.library import Library
 from wiregen.model import Diagram
 from wiregen.render import render
 from wiregen.table import build_rows
-from wiregen.theme import THEMES, get_theme
+from wiregen.theme import DEFAULT_THEME, THEMES, get_theme
 from wiregen.validate import validate
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "pcm1808_to_dspi.yaml"
@@ -162,6 +162,34 @@ def test_tracks_on_the_same_net_share_a_color():
 
     assert len(geo.wires) == 2
     assert {wire.color for wire in geo.wires} == {"#123456"}
+
+
+def test_riden_header_gnd_track_is_not_hidden_by_parallel_tracks():
+    lib = Library.load()
+    diagram = Diagram.model_validate(yaml.safe_load(ROUTING_EXAMPLE.read_text()))
+    specs = expand(diagram)
+    geo = build(diagram, lib)
+    target_index = next(
+        i for i, spec in enumerate(specs)
+        if (spec.a.instance, spec.a.token, spec.b.instance, spec.b.token)
+        == ("j1", "GND", "wt32", "GND")
+    )
+    target = geo.wires[target_index]
+
+    for i, wire in enumerate(geo.wires):
+        if i == target_index:
+            continue
+        for (x1, y1), (x2, y2) in zip(target.points, target.points[1:]):
+            if x1 != x2:
+                continue
+            for (other_x1, other_y1), (other_x2, other_y2) in zip(
+                    wire.points, wire.points[1:]):
+                if other_x1 != other_x2:
+                    continue
+                overlap = min(max(y1, y2), max(other_y1, other_y2)) - max(
+                    min(y1, y2), min(other_y1, other_y2))
+                if overlap > 0:
+                    assert abs(x1 - other_x1) >= DEFAULT_THEME.wire_casing_w
 
 
 def test_example_renders_svg():

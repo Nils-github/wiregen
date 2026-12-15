@@ -23,6 +23,7 @@ CHANNEL = 240.0
 VGAP = 64.0
 STUB = 18.0
 TRACK_GAP = 19.0        # minimum elbow spacing
+TRACK_GAP_MIN = 12.0    # minimum separation for crowded channels
 LANE_GAP = 18.0
 WRAP_GAP = 12.0
 NUMPAD_W = 16.0
@@ -397,10 +398,9 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     lane_top = 0
     lane_bottom = 0
     wrap_params = {}
-    wrap_tracks = []
-    for it in items:
-        if it[7] != "wrap":
-            continue
+
+    def reserve_wrap(it):
+        nonlocal lane_top, lane_bottom
         pa_pin, pb_pin, _, _, route, box_a, box_b, _ = it
         if route == "bottom":
             lane_y = parts_bottom + 16 + lane_bottom * LANE_GAP
@@ -412,26 +412,21 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         exit_xs = [
             _allocate_wrap_exit_x(
                 pin, column_edges[id(box)], off, part_clear[id(box)],
-                lane_y, wrap_tracks, number_pads)
+                lane_y, vertical_tracks, number_pads)
             for pin, box in ((pa_pin, box_a), (pb_pin, box_b))
         ]
         wrap_params[id(it)] = (lane_y, exit_xs[0], exit_xs[1])
         for pin, x in ((pa_pin, exit_xs[0]), (pb_pin, exit_xs[1])):
             y0, y1 = sorted((pin.y, lane_y))
-            wrap_tracks.append((x, y0, y1))
+            vertical_tracks.append((x, y0, y1))
+
+    vertical_tracks = []
+    for it in items:
+        if it[7] == "wrap":
+            reserve_wrap(it)
 
     # Keep channel tracks apart from wrap exits and other tracks only where
     # their vertical spans overlap.
-    vertical_tracks = []
-    for it in items:
-        if it[7] != "wrap":
-            continue
-        pa_pin, pb_pin, _, _, _, box_a, box_b, _ = it
-        lane_y, exit_x_a, exit_x_b = wrap_params[id(it)]
-        for pin, x in ((pa_pin, exit_x_a), (pb_pin, exit_x_b)):
-            y0, y1 = sorted((pin.y, lane_y))
-            vertical_tracks.append((x, y0, y1))
-
     for it in elbow:
         a, b = it[5], it[6]
         lo, hi = (a, b) if a.cx <= b.cx else (b, a)
@@ -451,23 +446,17 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         candidates = [min_x + i for i in range(max(0, int(max_x - min_x)) + 1)]
         spaced = [x for x in candidates if clear_track(x, TRACK_GAP)]
         if not spaced:
-            spaced = [x for x in candidates if clear_track(x, 0.5)]
-        if spaced:
-            x = min(spaced, key=lambda candidate: abs(candidate - cc))
-        else:
-            safe = [x for x in candidates
-                    if _clear_of_number_pads(x, y0, y1, number_pads)]
-            if not safe:
-                raise ValueError("Unable to route channel track clear of numbered pin pads")
-            x = max(safe, key=lambda candidate: min(
-                (abs(candidate - used_x)
-                 for used_x, used_y0, used_y1 in vertical_tracks
-                 if not (y1 < used_y0 or y0 > used_y1)),
-                default=float("inf")))
+            spaced = [x for x in candidates if clear_track(x, TRACK_GAP_MIN)]
+            if not spaced:
+                it[7] = "wrap"
+                reserve_wrap(it)
+                continue
+        x = min(spaced, key=lambda candidate: abs(candidate - cc))
         vertical_tracks.append((x, y0, y1))
         it.append(x)
     for it in chan:
-        if len(it) == 8:            # straight wire: centre track -> flat run
+        if it[7] == "channel" and len(it) == 8:
+            # straight wire: centre track -> flat run
             it.append(_cc(it))
 
     for it in items:
@@ -618,20 +607,13 @@ def _allocate_wrap_exit_x(pin: PlacedPin, edges, off: float, clear: float,
                         or abs(x - used_x) >= gap
                         for used_x, used_y0, used_y1 in tracks))
 
-    for gap in (TRACK_GAP, 0.5):
+    for gap in (TRACK_GAP, TRACK_GAP_MIN):
         available = [x for x in candidates if clear_track(x, gap)]
         if available:
             if pin.side in ("top", "bottom"):
                 return min(available, key=lambda x: abs(x - pin.x))
             return available[0]
-    safe = [x for x in candidates
-            if _clear_of_number_pads(x, y0, y1, number_pads)]
-    if not safe:
-        raise ValueError("Unable to route wrap exit clear of numbered pin pads")
-    return max(safe, key=lambda x: min(
-        (abs(x - used_x) for used_x, used_y0, used_y1 in tracks
-         if not (y1 < used_y0 or y0 > used_y1)),
-        default=float("inf")))
+    raise ValueError("Unable to allocate wrap exit with minimum track spacing")
 
 
 def _number_pad_bounds(pin: PlacedPin) -> tuple[float, float, float, float]:
