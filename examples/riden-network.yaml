@@ -94,3 +94,19 @@ connections:
   #
   - { from: j3.1, to: wt32.GPIO0 }
   - { from: j3.2, to: wt32.GND-2 }
+
+annotations:
+  - card: Setup Notes
+    text: >-
+      The used SD-card module ordered from AliExpress
+      seems to have a design flaw. There are 4 10K pullup
+      resistors on it from which 1 is connected to the
+      unused DAT2 pin and no resistor on the CS pin.
+      Therefor i added a 10K pullup resistor to the CS pin.
+      The Program Jumper needs to be closed to program the
+      WT32-ETH01 module thru the serial debug connector.
+      The Enable Jumper can be closed to let the UniSoft PSU
+      Firmware, with setting "TTL with EN" enabled,
+      enable/disable the Riden Network Controller.
+      This is not posible with stock firmware and then should
+      therefor not be used with it.
