@@ -247,6 +247,16 @@ def test_example_renders_svg():
     assert "PCM1808" in svg
 
 
+def test_annotation_cards_do_not_cover_tracks():
+    lib = Library.load()
+    diagram = Diagram.model_validate(yaml.safe_load(ROUTING_EXAMPLE.read_text()))
+    geo = build(diagram, lib)
+    rightmost_track = max(x for wire in geo.wires for x, _ in wire.points)
+
+    assert geo.cards
+    assert all(card.box.x > rightmost_track for card in geo.cards)
+
+
 def test_bus_expands_to_four_wires():
     diagram, lib = _load()
     geo = build(diagram, lib)

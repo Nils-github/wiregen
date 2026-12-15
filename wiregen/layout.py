@@ -556,6 +556,10 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     # 4. cards in a far-right column
     cards: list[PlacedCard] = []
     right_edge = max((p.box.right for p in placed.values()), default=LEFT)
+    right_edge = max(
+        right_edge,
+        max((x for wire in wires for x, _ in wire.points), default=LEFT),
+    )
     cx = right_edge + CHANNEL * 0.55
     cy = TOP
     for ann in diagram.annotations:
