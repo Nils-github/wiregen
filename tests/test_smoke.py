@@ -146,6 +146,24 @@ def test_wire_tracks_stay_inside_canvas():
             assert 0 <= y < geo.height
 
 
+def test_tracks_on_the_same_net_share_a_color():
+    lib = Library.load()
+    diagram = Diagram.model_validate({
+        "parts": {
+            "r": {"part": "resistor", "region": "left"},
+            "adc": {"part": "pcm1808_board", "region": "right"},
+        },
+        "connections": [
+            {"from": "r.1", "to": "adc.BCK", "color": "#123456"},
+            {"from": "r.1", "to": "adc.LRC"},
+        ],
+    })
+    geo = build(diagram, lib)
+
+    assert len(geo.wires) == 2
+    assert {wire.color for wire in geo.wires} == {"#123456"}
+
+
 def test_example_renders_svg():
     diagram, lib = _load()
     svg = render(build(diagram, lib))

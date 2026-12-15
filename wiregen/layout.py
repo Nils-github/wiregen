@@ -272,7 +272,9 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     specs = expand(diagram)
 
     # pre-resolve endpoints to placed pins (with proximity for duplicates)
-    resolved: list[tuple[PlacedPin, PlacedPin, str, str | None, str | None]] = []
+    resolved: list[
+        tuple[PlacedPin, PlacedPin, str, str | None, str | None, str | None, int]
+    ] = []
     for w in specs:
         pa = placed.get(w.a.instance)
         pb = placed.get(w.b.instance)
@@ -287,23 +289,83 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         sig = w.signal or pin_a.signal or pin_b.signal
         role = pin_a.role or pin_b.role
         color = wire_color(sig, role, net, w.color, theme)
-        resolved.append((pin_a, pin_b, color, w.label, w.route))
-        # legend entry: nets first, then per-role / per-bus signal lines
         bus = get_bus(w.bus or sig)
         if net and net.lower() in ("gnd", "agnd"):
-            legend.setdefault("GND", color)
-        elif net and net.lower() in ("3v3",):
-            legend.setdefault("3V3", color)
+            legend_name = "GND"
+        elif net and net.lower() == "3v3":
+            legend_name = "3V3"
         elif net and net.lower() in ("5v", "vbus", "vcc", "vin"):
-            legend.setdefault("5V / VIN", color)
+            legend_name = "5V / VIN"
         elif bus:
             hue = wire_hue(sig, role)
             sub = HUE_LABEL.get(hue or "")
-            legend.setdefault(f"{bus.label} {sub}" if sub else bus.label, color)
+            legend_name = f"{bus.label} {sub}" if sub else bus.label
+        else:
+            legend_name = None
+        if w.color:
+            color_priority = 3
+        elif net and net.lower() in theme.nets:
+            color_priority = 2
+        elif bus or (wire_hue(sig, role) in theme.hues):
+            color_priority = 1
+        else:
+            color_priority = 0
+        resolved.append((pin_a, pin_b, color, w.label, w.route,
+                         legend_name, color_priority))
+
+    parents = {
+        id(pin): id(pin)
+        for part in placed.values()
+        for pin in part.pins
+    }
+
+    def find_pin(pin_id: int) -> int:
+        parent = parents[pin_id]
+        if parent != pin_id:
+            parents[pin_id] = find_pin(parent)
+        return parents[pin_id]
+
+    def join_pins(pin_a: PlacedPin, pin_b: PlacedPin) -> None:
+        root_a = find_pin(id(pin_a))
+        root_b = find_pin(id(pin_b))
+        if root_a != root_b:
+            parents[root_b] = root_a
+
+    for pin_a, pin_b, *_ in resolved:
+        join_pins(pin_a, pin_b)
+
+    net_pins: dict[str, int] = {}
+    for part in placed.values():
+        for pin in part.pins:
+            if not pin.net:
+                continue
+            net_name = pin.net.lower()
+            if net_name in net_pins:
+                parents[find_pin(id(pin))] = find_pin(net_pins[net_name])
+            else:
+                net_pins[net_name] = id(pin)
+
+    net_colors: dict[int, tuple[int, str]] = {}
+    for pin_a, _, color, _, _, _, priority in resolved:
+        root = find_pin(id(pin_a))
+        if root not in net_colors or priority > net_colors[root][0]:
+            net_colors[root] = (priority, color)
+
+    # Each connected electrical net gets one wire colour, even when its pins
+    # carry different signal-role metadata.
+    colored_resolved = [
+        (pin_a, pin_b, net_colors[find_pin(id(pin_a))][1], label, route,
+         legend_name)
+        for pin_a, pin_b, _, label, route, legend_name, _ in resolved
+    ]
+
+    for _, _, color, _, _, legend_name in colored_resolved:
+        if legend_name:
+            legend.setdefault(legend_name, color)
 
     # classify every wire: jumper (same edge), wrap (a detour), or channel
     items = []
-    for pa_pin, pb_pin, color, label, route in resolved:
+    for pa_pin, pb_pin, color, label, route, _ in colored_resolved:
         box_a = _owner_box(placed, pa_pin)
         box_b = _owner_box(placed, pb_pin)
         if box_a is box_b and pa_pin.side == pb_pin.side:
