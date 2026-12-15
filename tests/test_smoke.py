@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from wiregen.connections import expand
-from wiregen.layout import build
+from wiregen.layout import NUMPAD_H, NUMPAD_W, build
 from wiregen.library import Library
 from wiregen.model import Diagram
 from wiregen.render import render
@@ -13,6 +13,7 @@ from wiregen.validate import validate
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "pcm1808_to_dspi.yaml"
 WT32_EXAMPLE = Path(__file__).parent.parent / "examples" / "wt32-eth01.yaml"
+ROUTING_EXAMPLE = Path(__file__).parent.parent / "examples" / "riden-network.yaml"
 
 
 def _load():
@@ -96,6 +97,42 @@ def test_top_and_bottom_pin_numbers_render():
     svg = render(build(diagram, lib))
     assert ">1</text>" in svg
     assert ">2</text>" in svg
+
+
+def test_routes_avoid_numbered_pin_pads():
+    lib = Library.load()
+    diagram = Diagram.model_validate(yaml.safe_load(ROUTING_EXAMPLE.read_text()))
+    geo = build(diagram, lib)
+    pads = []
+    for part in geo.parts:
+        for pin in part.pins:
+            if not pin.number:
+                continue
+            if pin.side in ("left", "right"):
+                x = pin.x - (NUMPAD_W - 4) if pin.side == "left" else pin.x - 4
+                y = pin.y - NUMPAD_H / 2
+                rect = (x, y, x + NUMPAD_W, y + NUMPAD_H)
+            else:
+                x = pin.x - NUMPAD_H / 2
+                y = pin.y - (NUMPAD_W - 4) if pin.side == "top" else pin.y - 4
+                rect = (x, y, x + NUMPAD_H, y + NUMPAD_W)
+            pads.append((pin.x, pin.y, rect))
+
+    for wire in geo.wires:
+        endpoints = (wire.points[0], wire.points[-1])
+        for pin_x, pin_y, (left, top, right, bottom) in pads:
+            if (pin_x, pin_y) in endpoints:
+                continue
+            for (x1, y1), (x2, y2) in zip(wire.points, wire.points[1:]):
+                if y1 == y2:
+                    intersects = (top <= y1 <= bottom
+                                  and max(min(x1, x2), left)
+                                  <= min(max(x1, x2), right))
+                else:
+                    intersects = (left <= x1 <= right
+                                  and max(min(y1, y2), top)
+                                  <= min(max(y1, y2), bottom))
+                assert not intersects
 
 
 def test_example_renders_svg():

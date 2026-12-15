@@ -25,6 +25,9 @@ STUB = 18.0
 TRACK_GAP = 19.0        # minimum elbow spacing
 LANE_GAP = 18.0
 WRAP_GAP = 12.0
+NUMPAD_W = 16.0
+NUMPAD_H = 11.0
+PAD_ROUTE_CLEARANCE = 4.0
 WRAP_CLEAR = 30.0       # wrap clearance for parts with pin numbers
 WRAP_CLEAR_MIN = 13.0   # wrap clearance for parts with nothing protruding
 TRACK_MARGIN = 30.0     # keep elbow tracks this far inside the channel edges
@@ -236,11 +239,32 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
                                      pdef.package, pdef.color, pdef.connector)
             y += h + VGAP
 
+    column_ranges = {
+        r: (min(placed[iid].box.x for iid in regions[r]),
+            max(placed[iid].box.right for iid in regions[r]))
+        for r in present
+    }
+    column_edges = {}
+    for i, region in enumerate(present):
+        left, right = column_ranges[region]
+        previous_right = column_ranges[present[i - 1]][1] if i else None
+        next_left = (column_ranges[present[i + 1]][0]
+                     if i + 1 < len(present) else None)
+        edges = (left, right, previous_right, next_left)
+        for iid in regions[region]:
+            column_edges[id(placed[iid].box)] = edges
+
     parts_top = min((p.box.y for p in placed.values()), default=TOP)
     parts_bottom = max((p.box.bottom for p in placed.values()), default=TOP)
     # wrap clearance per part: hug the edge unless pin numbers protrude
     part_clear = {id(p.box): (WRAP_CLEAR if any(pin.number for pin in p.pins)
                               else WRAP_CLEAR_MIN) for p in placed.values()}
+    number_pads = [
+        _number_pad_bounds(pin)
+        for part in placed.values()
+        for pin in part.pins
+        if pin.number
+    ]
 
     # 3. resolve + route wires
     wires: list[RoutedWire] = []
@@ -285,6 +309,7 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         if box_a is box_b and pa_pin.side == pb_pin.side:
             kind = "jumper"
         elif (route is not None
+              or column_edges[id(box_a)] == column_edges[id(box_b)]
               or _faces_away(pa_pin, box_a, box_b)
               or _faces_away(pb_pin, box_b, box_a)):
             kind = "wrap"
@@ -309,9 +334,8 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     # Reserve wrap exits first so a channel track cannot coincide with one.
     lane_top = 0
     lane_bottom = 0
-    wrap_count = 0
     wrap_params = {}
-    occupied_x = []
+    wrap_tracks = []
     for it in items:
         if it[7] != "wrap":
             continue
@@ -322,27 +346,17 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         else:
             lane_y = parts_top - 16 - lane_top * LANE_GAP
             lane_top += 1
-        off = wrap_count * WRAP_GAP
-        while True:
-            exit_xs = []
-            movable_xs = []
-            for pin, box in ((pa_pin, box_a), (pb_pin, box_b)):
-                if pin.side == "left":
-                    x = box.x - part_clear[id(box)] - off
-                    movable_xs.append(x)
-                elif pin.side == "right":
-                    x = box.right + part_clear[id(box)] + off
-                    movable_xs.append(x)
-                else:
-                    x = pin.x
-                exit_xs.append(x)
-            if all(abs(x - used) >= TRACK_GAP
-                   for x in movable_xs for used in occupied_x):
-                break
-            off += WRAP_GAP
-        wrap_count += 1
-        wrap_params[id(it)] = (lane_y, off)
-        occupied_x.extend(exit_xs)
+        off = len(wrap_params) * WRAP_GAP
+        exit_xs = [
+            _allocate_wrap_exit_x(
+                pin, column_edges[id(box)], off, part_clear[id(box)],
+                lane_y, wrap_tracks, number_pads)
+            for pin, box in ((pa_pin, box_a), (pb_pin, box_b))
+        ]
+        wrap_params[id(it)] = (lane_y, exit_xs[0], exit_xs[1])
+        for pin, x in ((pa_pin, exit_xs[0]), (pb_pin, exit_xs[1])):
+            y0, y1 = sorted((pin.y, lane_y))
+            wrap_tracks.append((x, y0, y1))
 
     # Keep channel tracks apart from wrap exits and other tracks only where
     # their vertical spans overlap.
@@ -351,14 +365,8 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         if it[7] != "wrap":
             continue
         pa_pin, pb_pin, _, _, _, box_a, box_b, _ = it
-        lane_y, off = wrap_params[id(it)]
-        for pin, box in ((pa_pin, box_a), (pb_pin, box_b)):
-            if pin.side == "left":
-                x = box.x - part_clear[id(box)] - off
-            elif pin.side == "right":
-                x = box.right + part_clear[id(box)] + off
-            else:
-                x = pin.x
+        lane_y, exit_x_a, exit_x_b = wrap_params[id(it)]
+        for pin, x in ((pa_pin, exit_x_a), (pb_pin, exit_x_b)):
             y0, y1 = sorted((pin.y, lane_y))
             vertical_tracks.append((x, y0, y1))
 
@@ -373,9 +381,10 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         y0, y1 = sorted((it[0].y, it[1].y))
 
         def clear_track(x, gap):
-            return all(y1 < used_y0 or y0 > used_y1
-                       or abs(x - used_x) >= gap
-                       for used_x, used_y0, used_y1 in vertical_tracks)
+            return (_clear_of_number_pads(x, y0, y1, number_pads)
+                    and all(y1 < used_y0 or y0 > used_y1
+                            or abs(x - used_x) >= gap
+                            for used_x, used_y0, used_y1 in vertical_tracks))
 
         candidates = [min_x + i for i in range(max(0, int(max_x - min_x)) + 1)]
         spaced = [x for x in candidates if clear_track(x, TRACK_GAP)]
@@ -384,9 +393,15 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         if spaced:
             x = min(spaced, key=lambda candidate: abs(candidate - cc))
         else:
-            x = cc
-            while not clear_track(x, 0.5):
-                x += 0.5
+            safe = [x for x in candidates
+                    if _clear_of_number_pads(x, y0, y1, number_pads)]
+            if not safe:
+                raise ValueError("Unable to route channel track clear of numbered pin pads")
+            x = max(safe, key=lambda candidate: min(
+                (abs(candidate - used_x)
+                 for used_x, used_y0, used_y1 in vertical_tracks
+                 if not (y1 < used_y0 or y0 > used_y1)),
+                default=float("inf")))
         vertical_tracks.append((x, y0, y1))
         it.append(x)
     for it in chan:
@@ -402,15 +417,18 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
             continue
         if kind == "channel":
             track_x = it[8]
-            appr_a = _approach(pa_pin, box_a, box_b, track_x, 0)
-            appr_b = _approach(pb_pin, box_b, box_a, track_x, 0)
+            appr_a = _approach(pa_pin, box_a, box_b, track_x, 0,
+                               column_edges[id(box_a)])
+            appr_b = _approach(pb_pin, box_b, box_a, track_x, 0,
+                               column_edges[id(box_b)])
             wires.append(RoutedWire(_clean(appr_a + list(reversed(appr_b))),
                                     color, label))
             continue
         # Wrap around the top (default) or bottom on its assigned lane.
-        lane_y, off = wrap_params[id(it)]
-        pts = _route_around(pa_pin, box_a, pb_pin, box_b, lane_y, off,
-                            part_clear[id(box_a)], part_clear[id(box_b)])
+        lane_y, exit_x_a, exit_x_b = wrap_params[id(it)]
+        pts = _route_around(pa_pin, box_a, pb_pin, box_b, lane_y,
+                            part_clear[id(box_a)], part_clear[id(box_b)],
+                            exit_x_a, exit_x_b)
         wires.append(RoutedWire(_clean(pts), color, label))
 
     # 4. cards in a far-right column
@@ -474,8 +492,94 @@ def _faces_away(pin: PlacedPin, own: Box, other: Box) -> bool:
     return False  # top/bottom always need a small detour, handled in approach
 
 
+def _column_rail(side: str, edges, clear: float, off: float) -> float:
+    left, right, previous_right, next_left = edges
+    if side == "left":
+        x = left - clear - off
+        return max(x, previous_right + clear) if previous_right is not None else x
+    x = right + clear + off
+    return min(x, next_left - clear) if next_left is not None else x
+
+
+def _rail_candidates(side: str, edges, off: float, clear: float,
+                     count: int) -> list[float]:
+    left, right, previous_right, next_left = edges
+    if side == "left":
+        high = left - clear
+        preferred = high - off
+        if previous_right is None:
+            return [preferred - i * TRACK_GAP for i in range(count)]
+        low = previous_right + clear
+    else:
+        low = right + clear
+        preferred = low + off
+        if next_left is None:
+            return [preferred + i * TRACK_GAP for i in range(count)]
+        high = next_left - clear
+    if high < low:
+        return [preferred]
+    candidates = [low + i for i in range(int(high - low) + 1)]
+    return sorted(candidates, key=lambda x: abs(x - preferred))
+
+
+def _allocate_wrap_exit_x(pin: PlacedPin, edges, off: float, clear: float,
+                          lane_y: float, tracks, number_pads) -> float:
+    sides = [pin.side] if pin.side in ("left", "right") else ["left", "right"]
+    count = len(tracks) + 20
+    candidates = [
+        x
+        for side in sides
+        for x in _rail_candidates(side, edges, off, clear, count)
+    ]
+    y0, y1 = sorted((pin.y, lane_y))
+
+    def clear_track(x: float, gap: float) -> bool:
+        return (_clear_of_number_pads(x, y0, y1, number_pads)
+                and all(y1 < used_y0 or y0 > used_y1
+                        or abs(x - used_x) >= gap
+                        for used_x, used_y0, used_y1 in tracks))
+
+    for gap in (TRACK_GAP, 0.5):
+        available = [x for x in candidates if clear_track(x, gap)]
+        if available:
+            if pin.side in ("top", "bottom"):
+                return min(available, key=lambda x: abs(x - pin.x))
+            return available[0]
+    safe = [x for x in candidates
+            if _clear_of_number_pads(x, y0, y1, number_pads)]
+    if not safe:
+        raise ValueError("Unable to route wrap exit clear of numbered pin pads")
+    return max(safe, key=lambda x: min(
+        (abs(x - used_x) for used_x, used_y0, used_y1 in tracks
+         if not (y1 < used_y0 or y0 > used_y1)),
+        default=float("inf")))
+
+
+def _number_pad_bounds(pin: PlacedPin) -> tuple[float, float, float, float]:
+    if pin.side in ("left", "right"):
+        x = pin.x - (NUMPAD_W - 4) if pin.side == "left" else pin.x - 4
+        y = pin.y - NUMPAD_H / 2
+        return x, y, x + NUMPAD_W, y + NUMPAD_H
+    x = pin.x - NUMPAD_H / 2
+    y = pin.y - (NUMPAD_W - 4) if pin.side == "top" else pin.y - 4
+    return x, y, x + NUMPAD_H, y + NUMPAD_W
+
+
+def _clear_of_number_pads(
+        x: float, y0: float, y1: float,
+        number_pads: list[tuple[float, float, float, float]]) -> bool:
+    return all(
+        y1 <= top - PAD_ROUTE_CLEARANCE
+        or y0 >= bottom + PAD_ROUTE_CLEARANCE
+        or x <= left - PAD_ROUTE_CLEARANCE
+        or x >= right + PAD_ROUTE_CLEARANCE
+        for left, top, right, bottom in number_pads
+    )
+
+
 def _approach(pin: PlacedPin, own: Box, other: Box,
-              track_x: float, lane_y: float) -> list[tuple[float, float]]:
+              track_x: float, lane_y: float, column_edges
+              ) -> list[tuple[float, float]]:
     dir_right = other.cx >= own.cx  # channel is to the right of own part
     facing = "right" if dir_right else "left"
     pts: list[tuple[float, float]] = [(pin.x, pin.y)]
@@ -486,45 +590,42 @@ def _approach(pin: PlacedPin, own: Box, other: Box,
         return pts
     # route around via the lane above the parts
     if pin.side == "left":
-        sx = own.x - STUB
+        sx = _column_rail("left", column_edges, STUB, 0)
         pts.append((sx, pin.y))
         pts.append((sx, lane_y))
     elif pin.side == "right":
-        sx = own.right + STUB
+        sx = _column_rail("right", column_edges, STUB, 0)
         pts.append((sx, pin.y))
         pts.append((sx, lane_y))
-    elif pin.side == "top":
-        pts.append((pin.x, lane_y))
-    else:  # bottom
-        pts.append((pin.x, own.bottom + STUB))
-        pts.append((pin.x, lane_y))
+    else:
+        escape_y = (own.y - STUB if pin.side == "top"
+                    else own.bottom + STUB)
+        side = "right" if dir_right else "left"
+        sx = _column_rail(side, column_edges, STUB, 0)
+        pts.extend([(pin.x, escape_y), (sx, escape_y), (sx, lane_y)])
     pts.append((track_x, lane_y))
     return pts
 
 
-def _drop_to_lane(pin: PlacedPin, box: Box, lane_y: float, off: float,
-                  clear: float) -> list[tuple[float, float]]:
-    """Exit a pin on its own edge and run to a horizontal lane above/below the
-    parts. ``clear`` is the base outward clearance (large enough to clear pin
-    numbers, small to hug an edge with nothing protruding); ``off`` pushes the
-    vertical run further out so parallel wraps on the same edge never share x."""
-    if pin.side == "left":
-        x = box.x - clear - off
-        return [(pin.x, pin.y), (x, pin.y), (x, lane_y)]
-    if pin.side == "right":
-        x = box.right + clear + off
-        return [(pin.x, pin.y), (x, pin.y), (x, lane_y)]
-    # top / bottom pins drop straight to the lane
-    return [(pin.x, pin.y), (pin.x, lane_y)]
+def _drop_to_lane(pin: PlacedPin, box: Box, lane_y: float,
+                  clear: float, exit_x: float
+                  ) -> list[tuple[float, float]]:
+    """Exit the whole part column before running to the outer routing lane."""
+    if pin.side in ("left", "right"):
+        return [(pin.x, pin.y), (exit_x, pin.y), (exit_x, lane_y)]
+    escape_y = box.y - clear if pin.side == "top" else box.bottom + clear
+    return [(pin.x, pin.y), (pin.x, escape_y), (exit_x, escape_y),
+            (exit_x, lane_y)]
 
 
 def _route_around(pa: PlacedPin, box_a: Box, pb: PlacedPin, box_b: Box,
-                  lane_y: float, off: float, clear_a: float,
-                  clear_b: float) -> list[tuple[float, float]]:
+                  lane_y: float, clear_a: float,
+                  clear_b: float, exit_x_a: float, exit_x_b: float
+                  ) -> list[tuple[float, float]]:
     """Route a wire around the top/bottom: both ends drop to a shared lane near
     their own part edge, then meet along the lane (kept out of the channel)."""
-    a = _drop_to_lane(pa, box_a, lane_y, off, clear_a)
-    b = _drop_to_lane(pb, box_b, lane_y, off, clear_b)
+    a = _drop_to_lane(pa, box_a, lane_y, clear_a, exit_x_a)
+    b = _drop_to_lane(pb, box_b, lane_y, clear_b, exit_x_b)
     return a + list(reversed(b))
 
 

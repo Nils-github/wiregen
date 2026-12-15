@@ -8,7 +8,10 @@ import math
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from .layout import Geometry, PlacedCard, PlacedPart, RoutedWire, wrap_card_text
+from .layout import (
+    NUMPAD_H, NUMPAD_W, Geometry, PlacedCard, PlacedPart, RoutedWire,
+    wrap_card_text,
+)
 from .theme import DEFAULT_THEME, Theme
 
 PAD_W = 9.0
@@ -306,10 +309,6 @@ def _part_card(p: PlacedPart, theme: Theme) -> str:
                         pin.number))
         out.append(_pin_label(pin, theme.pin_label, b))
     return "<g>" + "".join(out) + "</g>"
-
-
-NUMPAD_W = 16.0          # enlarged side pad that carries the physical pin number
-NUMPAD_H = 11.0
 
 
 def _pad(pin, fill, stroke, number=None, num_color="#3f3f46") -> str:
