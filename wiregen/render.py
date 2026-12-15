@@ -124,7 +124,15 @@ def _part_pcb(p: PlacedPart, theme: Theme) -> str:
     # simplified on-board components, beneath the pins/labels
     out.append(_decorations(p, theme))
     has_top = any(pin.side == "top" for pin in p.pins)
-    if has_top:
+    has_bottom = any(pin.side == "bottom" for pin in p.pins)
+    if has_top and has_bottom:
+        # Keep the title clear of both pin-name rows on edge-populated boards.
+        for i, ln in enumerate(_label_lines(p.label)):
+            ly = b.y + 28 + i * 11
+            out.append(f'<text x="{b.cx:.1f}" y="{ly:.1f}" text-anchor="middle" '
+                       f'font-size="9" font-weight="700" '
+                       f'fill="#ffffff">{escape(ln)}</text>')
+    elif has_top:
         # top pins occupy the upper edge, so the identity sits on the board near
         # the bottom; a trailing "(...)" drops to its own line
         lines = _label_lines(p.label)

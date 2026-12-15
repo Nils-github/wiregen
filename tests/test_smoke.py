@@ -1,4 +1,5 @@
 from pathlib import Path
+from xml.etree import ElementTree
 
 import yaml
 
@@ -92,11 +93,25 @@ def test_wt32_example_validates_and_renders():
 def test_top_and_bottom_pin_numbers_render():
     lib = Library.load()
     diagram = Diagram.model_validate({
-        "parts": {"cap": {"part": "100uF-elco"}},
+        "parts": {
+            "cap": {"part": "100uF-elco", "label": "Capacitor"},
+            "led": {"part": "led", "label": "Indicator"},
+        },
     })
-    svg = render(build(diagram, lib))
+    geo = build(diagram, lib)
+    svg = render(geo)
     assert ">1</text>" in svg
     assert ">2</text>" in svg
+    labels = {
+        element.text: float(element.attrib["y"])
+        for element in ElementTree.fromstring(svg).iter()
+        if element.tag.endswith("text") and element.text
+    }
+    for part in geo.parts:
+        edge_pins = [pin for pin in part.pins
+                     if pin.side in ("top", "bottom")]
+        for pin in edge_pins:
+            assert abs(labels[part.label] - labels[pin.text]) > 10
 
 
 def test_routes_avoid_numbered_pin_pads():
