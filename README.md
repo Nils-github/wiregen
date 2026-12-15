@@ -346,6 +346,7 @@ normalised `[x, y]` in `0..1`, so decorations scale with the body.
 | `type` | Drawn as | Uses |
 |---|---|---|
 | `cap` | Electrolytic can with a polarity mark | `r`, `label` |
+| `can` | Metal shielding can | `w`, `h`, `label` |
 | `resistor` | SMD chip resistor | `w`, `h` |
 | `ic` | Black chip with legs and a pin-1 dot | `w`, `h`, `label` |
 | `dot` | Small filled dot (LED, via) | `r` |
