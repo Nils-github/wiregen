@@ -1,0 +1,18 @@
+id: jumper-header
+name: Jumper Header
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  Jumper Header, with two pins.
+width: 70
+height: 60
+pins:
+  # left header, top to bottom
+  - { name: "1", side: left, number: "1" }
+  - { name: "2", side: left, number: "2" }
+
+decorations:
+  # pins
+  - { type: dot, at: [0.45, 0.38], r: 4 }
+  - { type: dot, at: [0.45, 0.62], r: 4 }

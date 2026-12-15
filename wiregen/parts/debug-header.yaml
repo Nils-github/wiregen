@@ -1,0 +1,26 @@
+id: debug-header
+name: Debug Header
+package: board
+style: pcb
+color: "#202736"
+description: >-
+  Debug Header, with six pins for a FTDI TTL-323R-3V3 cable.
+width: 80
+height: 100
+pins:
+  # right header, top to bottom
+  - { name: "GND", side: right, number: "1" }
+  - { name: "CTS#", side: right, number: "2" }
+  - { name: "VCC", side: right, number: "3" }
+  - { name: "TXD", side: right, number: "4" }
+  - { name: "RXD", side: right, number: "5" }
+  - { name: "RTS#", side: right, number: "6" }
+
+decorations:
+  # pins
+  - { type: dot, at: [0.45, 0.19], r: 4 }
+  - { type: dot, at: [0.45, 0.315], r: 4 }
+  - { type: dot, at: [0.45, 0.44], r: 4 }
+  - { type: dot, at: [0.45, 0.565], r: 4 }
+  - { type: dot, at: [0.45, 0.685], r: 4 }
+  - { type: dot, at: [0.45, 0.81], r: 4 }

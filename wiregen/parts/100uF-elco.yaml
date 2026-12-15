@@ -6,7 +6,7 @@ color: "#202736"
 description: >-
   100uF Electrolytic capacitor, with two pins.
 width: 90
-height: 90
+height: 100
 pins:
   # left header
   - { name: "+", side: top, number: "1" }

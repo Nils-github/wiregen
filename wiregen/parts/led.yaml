@@ -10,9 +10,9 @@ width: 60
 height: 50
 pins:
   # left header
-  - { name: "A", side: left, number: "1" }
+  - { name: "A", side: top, number: "1" }
   # right header
-  - { name: "K", side: right, number: "2" }
+  - { name: "K", side: bottom, number: "2" }
 
 decorations:
   # resistor body

@@ -10,6 +10,11 @@ parts:
     part: switch
     region: left
     label: SPDT
+  j4:
+    part: jumper-header
+    region: right
+    flip: true
+    label: EnableJumper
   j1:
     part: riden-header
     region: right
@@ -38,6 +43,14 @@ parts:
     part: led
     region: right
     label: LED
+  j2:
+    part: debug-header
+    region: left
+    label: Debug Header
+  j3:
+    part: jumper-header
+    region: left
+    label: ProgramJumper
 
 connections:
   # The whole SPI bus in one shorthand; expands to four real wires.
@@ -50,26 +63,34 @@ connections:
       GPIO32: MOSI
       GPIO36: MISO
   #
-  - { from: wt32.3V3, to: SD1.3V3 }
-  - { from: wt32.GND, to: SD1.GND }
+  - { from: wt32.3V3-1, to: SD1.3V3 }
+  - { from: wt32.GND-3, to: SD1.GND, route: bottom }
   - { from: SD1.CS, to: R2.2, route: bottom }
   - { from: R2.1, to: SD1.3V3 }
   #
   - { from: j1.5V, to: wt32.5V }
-  - { from: j1.GND, to: wt32.GND }
-  - { from: j1.EN, to: wt32.EN }
+  - { from: j1.GND, to: wt32.GND-5 }
+  - { from: j1.EN, to: j4.1 }
+  - { from: j4.2, to: wt32.EN-1 }
   - { from: j1.RXD, to: wt32.gpio17 }
   - { from: j1.TXD, to: wt32.gpio5 }
   #
   - { from: j1.5V, to: C1.+ }
   - { from: j1.GND, to: C1.-, route: bottom }
   #
-  - { from: R1.1, to: wt32.3V3 }
+  - { from: R1.1, to: wt32.3V3-1 }
   - { from: R1.2, to: wt32.gpio39 }
   #
   - { from: sw1.NO, to: wt32.gpio39 }
   - { from: sw1.COM, to: wt32.GND }
   #
-  - { from: R3.1, to: wt32.3V3 }
+  - { from: R3.1, to: wt32.3V3-2 }
   - { from: R3.2, to: led1.A }
   - { from: led1.K, to: wt32.GPIO4, route: bottom }
+  #
+  - { from: j2.GND, to: wt32.GND-2 }
+  - { from: j2.RXD, to: wt32.GPIO1 }
+  - { from: j2.TXD, to: wt32.GPIO3 }
+  #
+  - { from: j3.1, to: wt32.GPIO0 }
+  - { from: j3.2, to: wt32.GND-2 }

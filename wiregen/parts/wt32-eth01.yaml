@@ -11,7 +11,7 @@ width: 180
 height: 260
 pins:
   # left header, top to bottom
-  - { name: GND, side: left, signal: power, net: gnd, number: "GND" }
+  - { name: GND-1, side: left, signal: power, net: gnd, number: "GND-1" }
   - { name: GPIO2, side: left, signal: gpio, number: "2" }
   - { name: GPIO4, side: left, signal: gpio, number: "4" }
   - { name: GPIO35, side: left, signal: gpio, dir: in, number: "35" }
@@ -20,7 +20,7 @@ pins:
   - { name: GPIO15, side: left, signal: gpio, number: "15" }
   - { name: GPIO36, side: left, signal: gpio, dir: in, number: "36" }
   - { name: GPIO39, side: left, signal: gpio, dir: in, number: "39" }
-  - { name: GND, side: left, signal: power, net: gnd, number: "GND" }
+  - { name: GND-2, side: left, signal: power, net: gnd, number: "GND-2" }
   - { name: GPIO0, side: left, signal: gpio, number: "0" }
   - { name: GPIO3, side: left, signal: uart, role: rxd, dir: in, number: "3" }
   - { name: GPIO1, side: left, signal: uart, role: txd, dir: out, number: "1" }
@@ -28,17 +28,17 @@ pins:
   # right header, top to bottom
   - { name: LINK, side: right, signal: gpio, dir: out, role: link, number: "LINK" }
   - { name: "5V", side: right, signal: power, net: 5v, dir: power, number: "5V" }
-  - { name: GND, side: right, signal: power, net: gnd, number: "GND" }
-  - { name: "3V3", side: right, signal: power, net: 3v3, dir: power, number: "3V3" }
-  - { name: GND, side: right, signal: power, net: gnd, number: "GND" }
+  - { name: GND-5, side: right, signal: power, net: gnd, number: "GND-5" }
+  - { name: "3V3-2", side: right, signal: power, net: 3v3, dir: power, number: "3V3-2" }
+  - { name: GND-4, side: right, signal: power, net: gnd, number: "GND-4" }
   - { name: GPIO17, side: right, signal: uart, role: txd, dir: out, number: "17" }
   - { name: GPIO5, side: right, signal: uart, role: rxd, dir: in, number: "5" }
   - { name: GPIO33, side: right, signal: gpio, number: "33" }
   - { name: GPIO32, side: right, signal: gpio, number: "32" }
-  - { name: EN, side: right, signal: gpio, role: reset, dir: in, number: "EN" }
-  - { name: "3V3", side: right, signal: power, net: 3v3, dir: power, number: "3V3" }
-  - { name: GND, side: right, signal: power, net: gnd, number: "GND" }
-  - { name: EN, side: right, signal: gpio, role: reset, dir: in, number: "EN" }
+  - { name: EN-1, side: right, signal: gpio, role: reset, dir: in, number: "EN-1" }
+  - { name: "3V3-1", side: right, signal: power, net: 3v3, dir: power, number: "3V3-1" }
+  - { name: GND-3, side: right, signal: power, net: gnd, number: "GND-3" }
+  - { name: EN-2, side: right, signal: gpio, role: reset, dir: in, number: "EN-2" }
 
 decorations:
   # RJ45/Ethernet jack at the top
