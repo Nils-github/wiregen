@@ -246,14 +246,20 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         for r in present
     }
     column_edges = {}
+    column_clear = {}
     for i, region in enumerate(present):
         left, right = column_ranges[region]
         previous_right = column_ranges[present[i - 1]][1] if i else None
         next_left = (column_ranges[present[i + 1]][0]
                      if i + 1 < len(present) else None)
         edges = (left, right, previous_right, next_left)
+        clear = (WRAP_CLEAR if any(
+            pin.number for iid in regions[region]
+            for pin in placed[iid].pins
+        ) else WRAP_CLEAR_MIN)
         for iid in regions[region]:
             column_edges[id(placed[iid].box)] = edges
+            column_clear[id(placed[iid].box)] = clear
 
     parts_top = min((p.box.y for p in placed.values()), default=TOP)
     parts_bottom = max((p.box.bottom for p in placed.values()), default=TOP)
@@ -266,6 +272,7 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         for pin in part.pins
         if pin.number
     ]
+    part_boxes = [part.box for part in placed.values()]
 
     # 3. resolve + route wires
     wires: list[RoutedWire] = []
@@ -364,15 +371,16 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         if legend_name:
             legend.setdefault(legend_name, color)
 
-    # classify every wire: jumper (same edge), wrap (a detour), or channel
+    # classify every wire: jumper, local same-column route, wrap, or channel
     items = []
     for pa_pin, pb_pin, color, label, route, _ in colored_resolved:
         box_a = _owner_box(placed, pa_pin)
         box_b = _owner_box(placed, pb_pin)
         if box_a is box_b and pa_pin.side == pb_pin.side:
             kind = "jumper"
+        elif column_edges[id(box_a)] == column_edges[id(box_b)]:
+            kind = "local"
         elif (route is not None
-              or column_edges[id(box_a)] == column_edges[id(box_b)]
               or _faces_away(pa_pin, box_a, box_b)
               or _faces_away(pb_pin, box_b, box_a)):
             kind = "wrap"
@@ -394,10 +402,11 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     # nested-fan order: wires to lower endpoints take outer (earlier) tracks
     elbow.sort(key=lambda it: -max(it[0].y, it[1].y))
 
-    # Reserve wrap exits first so a channel track cannot coincide with one.
+    # Reserve local rails and wrap exits before allocating channel tracks.
     lane_top = 0
     lane_bottom = 0
     wrap_params = {}
+    local_params = {}
 
     def reserve_wrap(it):
         nonlocal lane_top, lane_bottom
@@ -412,7 +421,7 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
         exit_xs = [
             _allocate_wrap_exit_x(
                 pin, column_edges[id(box)], off, part_clear[id(box)],
-                lane_y, vertical_tracks, number_pads)
+                lane_y, vertical_tracks, number_pads, part_boxes)
             for pin, box in ((pa_pin, box_a), (pb_pin, box_b))
         ]
         wrap_params[id(it)] = (lane_y, exit_xs[0], exit_xs[1])
@@ -421,6 +430,56 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
             vertical_tracks.append((x, y0, y1))
 
     vertical_tracks = []
+    for it in items:
+        if it[7] != "local":
+            continue
+        pa_pin, pb_pin, _, _, route, box_a, box_b, _ = it
+        edges = column_edges[id(box_a)]
+        clear = column_clear[id(box_a)]
+        side_a = _local_rail_side(pa_pin, pb_pin, edges)
+        side_b = _local_rail_side(pb_pin, pa_pin, edges)
+        if route == "top":
+            lane_y = min(box_a.y, box_b.y) - clear
+        elif route == "bottom":
+            lane_y = max(box_a.bottom, box_b.bottom) + clear
+        elif box_a.bottom <= box_b.y:
+            lane_y = (box_a.bottom + box_b.y) / 2
+        elif box_b.bottom <= box_a.y:
+            lane_y = (box_b.bottom + box_a.y) / 2
+        else:
+            lane_y = (pa_pin.y + pb_pin.y) / 2
+
+        # An outer lane on a shared rail would pass both pins and retrace.
+        if (side_a == side_b and route in ("top", "bottom")
+                and not (min(pa_pin.y, pb_pin.y) <= lane_y
+                         <= max(pa_pin.y, pb_pin.y))):
+            lane_y = (pa_pin.y + pb_pin.y) / 2
+
+        off = len(local_params) * WRAP_GAP
+        if side_a == side_b:
+            y0 = min(pa_pin.y, pb_pin.y, lane_y)
+            y1 = max(pa_pin.y, pb_pin.y, lane_y)
+            rail_x = _allocate_local_rail(
+                side_a, edges, off, clear, y0, y1,
+                vertical_tracks, number_pads, part_boxes)
+            exit_x_a = exit_x_b = rail_x
+            vertical_tracks.append((rail_x, y0, y1))
+        else:
+            exit_x_a = _allocate_local_rail(
+                side_a, edges, off, clear, min(pa_pin.y, lane_y),
+                max(pa_pin.y, lane_y), vertical_tracks, number_pads,
+                part_boxes)
+            vertical_tracks.append((
+                exit_x_a, min(pa_pin.y, lane_y), max(pa_pin.y, lane_y)))
+            exit_x_b = _allocate_local_rail(
+                side_b, edges, off, clear, min(pb_pin.y, lane_y),
+                max(pb_pin.y, lane_y), vertical_tracks, number_pads,
+                part_boxes)
+            vertical_tracks.append((
+                exit_x_b, min(pb_pin.y, lane_y), max(pb_pin.y, lane_y)))
+        local_params[id(it)] = (
+            lane_y, exit_x_a, exit_x_b, side_a, side_b)
+
     for it in items:
         if it[7] == "wrap":
             reserve_wrap(it)
@@ -439,6 +498,7 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
 
         def clear_track(x, gap):
             return (_clear_of_number_pads(x, y0, y1, number_pads)
+                    and _clear_of_part_bodies(x, y0, y1, part_boxes)
                     and all(y1 < used_y0 or y0 > used_y1
                             or abs(x - used_x) >= gap
                             for used_x, used_y0, used_y1 in vertical_tracks))
@@ -474,6 +534,17 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
                                column_edges[id(box_b)])
             wires.append(RoutedWire(_clean(appr_a + list(reversed(appr_b))),
                                     color, label))
+            continue
+        if kind == "local":
+            lane_y, exit_x_a, exit_x_b, side_a, side_b = local_params[id(it)]
+            pts_a = _local_exit(
+                pa_pin, box_a, side_a, exit_x_a, lane_y,
+                column_clear[id(box_a)])
+            pts_b = _local_exit(
+                pb_pin, box_b, side_b, exit_x_b, lane_y,
+                column_clear[id(box_b)])
+            wires.append(RoutedWire(
+                _clean(pts_a + list(reversed(pts_b))), color, label))
             continue
         # Wrap around the top (default) or bottom on its assigned lane.
         lane_y, exit_x_a, exit_x_b = wrap_params[id(it)]
@@ -590,8 +661,51 @@ def _rail_candidates(side: str, edges, off: float, clear: float,
     return sorted(candidates, key=lambda x: abs(x - preferred))
 
 
+def _local_rail_side(pin: PlacedPin, other: PlacedPin, edges) -> str:
+    if pin.side in ("left", "right"):
+        return pin.side
+    if other.side in ("left", "right"):
+        return other.side
+    left, right, _, _ = edges
+    return "left" if pin.x - left < right - pin.x else "right"
+
+
+def _allocate_local_rail(side: str, edges, off: float, clear: float,
+                         y0: float, y1: float, tracks, number_pads,
+                         part_boxes) -> float:
+    candidates = _rail_candidates(side, edges, off, clear, len(tracks) + 20)
+    for gap in (TRACK_GAP, TRACK_GAP_MIN):
+        available = [
+            x for x in candidates
+            if _clear_of_number_pads(x, y0, y1, number_pads)
+            and _clear_of_part_bodies(x, y0, y1, part_boxes)
+            and all(y1 < used_y0 or y0 > used_y1
+                    or abs(x - used_x) >= gap
+                    for used_x, used_y0, used_y1 in tracks)
+        ]
+        if available:
+            return available[0]
+    raise ValueError("Unable to allocate local track with minimum spacing")
+
+
+def _local_exit(pin: PlacedPin, box: Box, side: str, rail_x: float,
+                lane_y: float, clear: float) -> list[tuple[float, float]]:
+    if pin.side in ("left", "right"):
+        return [(pin.x, pin.y), (rail_x, pin.y), (rail_x, lane_y)]
+    outward = ((pin.side == "top" and lane_y < box.y)
+               or (pin.side == "bottom" and lane_y > box.bottom))
+    if outward:
+        return [(pin.x, pin.y), (pin.x, lane_y), (rail_x, lane_y)]
+    escape_y = box.y - clear if pin.side == "top" else box.bottom + clear
+    return [
+        (pin.x, pin.y), (pin.x, escape_y), (rail_x, escape_y),
+        (rail_x, lane_y),
+    ]
+
+
 def _allocate_wrap_exit_x(pin: PlacedPin, edges, off: float, clear: float,
-                          lane_y: float, tracks, number_pads) -> float:
+                          lane_y: float, tracks, number_pads,
+                          part_boxes) -> float:
     sides = [pin.side] if pin.side in ("left", "right") else ["left", "right"]
     count = len(tracks) + 20
     candidates = [
@@ -603,6 +717,7 @@ def _allocate_wrap_exit_x(pin: PlacedPin, edges, off: float, clear: float,
 
     def clear_track(x: float, gap: float) -> bool:
         return (_clear_of_number_pads(x, y0, y1, number_pads)
+                and _clear_of_part_bodies(x, y0, y1, part_boxes)
                 and all(y1 < used_y0 or y0 > used_y1
                         or abs(x - used_x) >= gap
                         for used_x, used_y0, used_y1 in tracks))
@@ -635,6 +750,16 @@ def _clear_of_number_pads(
         or x <= left - PAD_ROUTE_CLEARANCE
         or x >= right + PAD_ROUTE_CLEARANCE
         for left, top, right, bottom in number_pads
+    )
+
+
+def _clear_of_part_bodies(x: float, y0: float, y1: float,
+                          part_boxes: list[Box]) -> bool:
+    return all(
+        y1 <= box.y or y0 >= box.bottom
+        or x <= box.x - PAD_ROUTE_CLEARANCE
+        or x >= box.right + PAD_ROUTE_CLEARANCE
+        for box in part_boxes
     )
 
 

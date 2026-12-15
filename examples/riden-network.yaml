@@ -52,8 +52,8 @@ connections:
   #
   - { from: wt32.3V3, to: SD1.3V3 }
   - { from: wt32.GND, to: SD1.GND }
-  - { from: SD1.CS, to: R2.1, route: top }
-  - { from: R2.2, to: SD1.3V3, route: bottom }
+  - { from: SD1.CS, to: R2.2, route: bottom }
+  - { from: R2.1, to: SD1.3V3 }
   #
   - { from: j1.5V, to: wt32.5V }
   - { from: j1.GND, to: wt32.GND }

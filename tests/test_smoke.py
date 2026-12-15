@@ -192,6 +192,38 @@ def test_riden_header_gnd_track_is_not_hidden_by_parallel_tracks():
                     assert abs(x1 - other_x1) >= DEFAULT_THEME.wire_casing_w
 
 
+def test_stacked_part_connections_use_local_routes():
+    lib = Library.load()
+    diagram = Diagram.model_validate(yaml.safe_load(ROUTING_EXAMPLE.read_text()))
+    geo = build(diagram, lib)
+    targets = {
+        ("SD1", "CS", "R2", "2"),
+        ("R2", "1", "SD1", "3V3"),
+        ("j1", "GND", "C1", "-"),
+        ("R3", "2", "led1", "A"),
+        ("j1", "5V", "C1", "+"),
+    }
+    found = set()
+    for spec, wire in zip(expand(diagram), geo.wires):
+        key = (spec.a.instance, spec.a.token, spec.b.instance, spec.b.token)
+        if key not in targets:
+            continue
+        found.add(key)
+        endpoint_ys = (wire.points[0][1], wire.points[-1][1])
+        route_ys = [y for _, y in wire.points]
+        if key == ("SD1", "CS", "R2", "2"):
+            assert min(route_ys) == min(endpoint_ys)
+            assert max(route_ys) == max(endpoint_ys)
+            for (x1, y1), (x2, y2), (x3, y3) in zip(
+                    wire.points, wire.points[1:], wire.points[2:]):
+                if x1 == x2 == x3:
+                    assert (y2 - y1) * (y3 - y2) >= 0
+        else:
+            assert min(route_ys) >= min(endpoint_ys) - 40
+            assert max(route_ys) <= max(endpoint_ys) + 40
+    assert found == targets
+
+
 def test_example_renders_svg():
     diagram, lib = _load()
     svg = render(build(diagram, lib))
