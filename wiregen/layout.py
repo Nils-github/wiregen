@@ -23,7 +23,6 @@ CHANNEL = 240.0
 VGAP = 64.0
 STUB = 18.0
 TRACK_GAP = 19.0        # minimum elbow spacing
-TRACK_GAP_MAX = 36.0    # cap on elbow spacing when spreading
 LANE_GAP = 18.0
 WRAP_GAP = 12.0
 WRAP_CLEAR = 30.0       # wrap clearance for parts with pin numbers
@@ -293,10 +292,8 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
             kind = "channel"
         items.append([pa_pin, pb_pin, color, label, route, box_a, box_b, kind])
 
-    # channel wires get elbow tracks. Straight wires (no vertical run) need
-    # none. The rest are packed: wires whose vertical spans don't overlap can
-    # share one elbow column, so e.g. an up-going wire aligns with a disjoint
-    # down-going one instead of claiming its own track.
+    # Channel wires with vertical runs get independent elbow tracks. Reusing a
+    # column for disjoint spans makes unrelated connections look joined.
     chan = [it for it in items if it[7] == "channel"]
     straight_eps = 1.5
 
@@ -308,40 +305,94 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     elbow = [it for it in chan if abs(it[0].y - it[1].y) > straight_eps]
     # nested-fan order: wires to lower endpoints take outer (earlier) tracks
     elbow.sort(key=lambda it: -max(it[0].y, it[1].y))
-    tracks = []                      # each track holds the (y0, y1) spans on it
-    track_of = {}
-    for it in elbow:
-        y0, y1 = sorted((it[0].y, it[1].y))
-        chosen = None
-        for t in range(len(tracks) - 1, -1, -1):   # prefer the rightmost free track
-            if all(y1 < s0 or y0 > s1 for s0, s1 in tracks[t]):
-                chosen = t
+
+    # Reserve wrap exits first so a channel track cannot coincide with one.
+    lane_top = 0
+    lane_bottom = 0
+    wrap_count = 0
+    wrap_params = {}
+    occupied_x = []
+    for it in items:
+        if it[7] != "wrap":
+            continue
+        pa_pin, pb_pin, _, _, route, box_a, box_b, _ = it
+        if route == "bottom":
+            lane_y = parts_bottom + 16 + lane_bottom * LANE_GAP
+            lane_bottom += 1
+        else:
+            lane_y = parts_top - 16 - lane_top * LANE_GAP
+            lane_top += 1
+        off = wrap_count * WRAP_GAP
+        while True:
+            exit_xs = []
+            movable_xs = []
+            for pin, box in ((pa_pin, box_a), (pb_pin, box_b)):
+                if pin.side == "left":
+                    x = box.x - part_clear[id(box)] - off
+                    movable_xs.append(x)
+                elif pin.side == "right":
+                    x = box.right + part_clear[id(box)] + off
+                    movable_xs.append(x)
+                else:
+                    x = pin.x
+                exit_xs.append(x)
+            if all(abs(x - used) >= TRACK_GAP
+                   for x in movable_xs for used in occupied_x):
                 break
-        if chosen is None:
-            chosen = len(tracks)
-            tracks.append([])
-        tracks[chosen].append((y0, y1))
-        track_of[id(it)] = chosen
-    # space the tracks out for readability: widen toward TRACK_GAP_MAX as the
-    # channel allows, then centre the band (wires sharing a track move together)
-    n_tracks = len(tracks)
+            off += WRAP_GAP
+        wrap_count += 1
+        wrap_params[id(it)] = (lane_y, off)
+        occupied_x.extend(exit_xs)
+
+    # Keep channel tracks apart from wrap exits and other tracks only where
+    # their vertical spans overlap.
+    vertical_tracks = []
+    for it in items:
+        if it[7] != "wrap":
+            continue
+        pa_pin, pb_pin, _, _, _, box_a, box_b, _ = it
+        lane_y, off = wrap_params[id(it)]
+        for pin, box in ((pa_pin, box_a), (pb_pin, box_b)):
+            if pin.side == "left":
+                x = box.x - part_clear[id(box)] - off
+            elif pin.side == "right":
+                x = box.right + part_clear[id(box)] + off
+            else:
+                x = pin.x
+            y0, y1 = sorted((pin.y, lane_y))
+            vertical_tracks.append((x, y0, y1))
+
     for it in elbow:
         a, b = it[5], it[6]
         lo, hi = (a, b) if a.cx <= b.cx else (b, a)
         cc = (lo.right + hi.x) / 2
-        if n_tracks <= 1:
-            x = cc
+        min_x = lo.right + TRACK_MARGIN
+        max_x = hi.x - TRACK_MARGIN
+        if max_x < min_x:
+            min_x, max_x = lo.right + 1, hi.x - 1
+        y0, y1 = sorted((it[0].y, it[1].y))
+
+        def clear_track(x, gap):
+            return all(y1 < used_y0 or y0 > used_y1
+                       or abs(x - used_x) >= gap
+                       for used_x, used_y0, used_y1 in vertical_tracks)
+
+        candidates = [min_x + i for i in range(max(0, int(max_x - min_x)) + 1)]
+        spaced = [x for x in candidates if clear_track(x, TRACK_GAP)]
+        if not spaced:
+            spaced = [x for x in candidates if clear_track(x, 0.5)]
+        if spaced:
+            x = min(spaced, key=lambda candidate: abs(candidate - cc))
         else:
-            avail = (hi.x - TRACK_MARGIN) - (lo.right + TRACK_MARGIN)
-            gap = min(TRACK_GAP_MAX, max(TRACK_GAP, avail / (n_tracks - 1)))
-            x = cc + (track_of[id(it)] - (n_tracks - 1) / 2) * gap
+            x = cc
+            while not clear_track(x, 0.5):
+                x += 0.5
+        vertical_tracks.append((x, y0, y1))
         it.append(x)
     for it in chan:
         if len(it) == 8:            # straight wire: centre track -> flat run
             it.append(_cc(it))
 
-    lane_top = 0
-    lane_bottom = 0
     for it in items:
         pa_pin, pb_pin, color, label, route, box_a, box_b, kind = it[:8]
         if kind == "jumper":
@@ -356,16 +407,8 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
             wires.append(RoutedWire(_clean(appr_a + list(reversed(appr_b))),
                                     color, label))
             continue
-        # wrap around the top (default) or bottom; each wrap gets its own lane
-        # and its own outward offset so verticals never coincide
-        if route == "bottom":
-            lane_y = parts_bottom + 16 + lane_bottom * LANE_GAP
-            off = lane_bottom * WRAP_GAP
-            lane_bottom += 1
-        else:
-            lane_y = parts_top - 16 - lane_top * LANE_GAP
-            off = lane_top * WRAP_GAP
-            lane_top += 1
+        # Wrap around the top (default) or bottom on its assigned lane.
+        lane_y, off = wrap_params[id(it)]
         pts = _route_around(pa_pin, box_a, pb_pin, box_b, lane_y, off,
                             part_clear[id(box_a)], part_clear[id(box_b)])
         wires.append(RoutedWire(_clean(pts), color, label))

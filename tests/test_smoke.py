@@ -2,6 +2,7 @@ from pathlib import Path
 
 import yaml
 
+from wiregen.connections import expand
 from wiregen.layout import build
 from wiregen.library import Library
 from wiregen.model import Diagram
@@ -18,6 +19,22 @@ def _load():
     lib = Library.load()
     diagram = Diagram.model_validate(yaml.safe_load(EXAMPLE.read_text()))
     return diagram, lib
+
+
+def _shares_collinear_segment(a, b):
+    for (ax1, ay1), (ax2, ay2) in zip(a, a[1:]):
+        for (bx1, by1), (bx2, by2) in zip(b, b[1:]):
+            if ay1 == ay2 == by1 == by2:
+                overlap = min(max(ax1, ax2), max(bx1, bx2)) - max(
+                    min(ax1, ax2), min(bx1, bx2))
+                if overlap > 1:
+                    return True
+            elif ax1 == ax2 == bx1 == bx2:
+                overlap = min(max(ay1, ay2), max(by1, by2)) - max(
+                    min(ay1, ay2), min(by1, by2))
+                if overlap > 1:
+                    return True
+    return False
 
 
 def test_library_loads():
@@ -45,8 +62,30 @@ def test_wt32_example_validates_and_renders():
     lib = Library.load()
     diagram = Diagram.model_validate(yaml.safe_load(WT32_EXAMPLE.read_text()))
     assert [i for i in validate(diagram, lib) if i.severity == "error"] == []
-    svg = render(build(diagram, lib))
+    geometry = build(diagram, lib)
+    svg = render(geometry)
     assert "WT32-ETH01" in svg
+
+    specs = expand(diagram)
+    roots = {}
+
+    def find(node):
+        roots.setdefault(node, node)
+        if roots[node] != node:
+            roots[node] = find(roots[node])
+        return roots[node]
+
+    for spec in specs:
+        a = (spec.a.instance, spec.a.token)
+        b = (spec.b.instance, spec.b.token)
+        roots[find(b)] = find(a)
+    net_ids = [find((spec.a.instance, spec.a.token)) for spec in specs]
+    for i, wire in enumerate(geometry.wires):
+        for j in range(i + 1, len(geometry.wires)):
+            if net_ids[i] == net_ids[j]:
+                continue
+            assert not _shares_collinear_segment(
+                wire.points, geometry.wires[j].points)
 
 
 def test_top_and_bottom_pin_numbers_render():
