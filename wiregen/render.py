@@ -182,6 +182,18 @@ def _decoration_shape(d, cx: float, cy: float) -> str:
                     f'font-size="{fs:.1f}" font-weight="600" '
                     f'fill="#2f343a">{escape(ln)}</text>')
         return "".join(parts)
+    if d.type == "can":
+        w = d.w or 34.0
+        h = d.h or 46.0
+        x = cx - w / 2
+        y = cy - h / 2
+        s = [f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+            f'rx="1" fill="#3a3e45" stroke="#0a0c0f" stroke-width="0.5"/>']
+        if d.label:
+            s.append(f'<text x="{cx:.1f}" y="{cy+2:.1f}" text-anchor="middle" '
+                     f'font-size="7" fill="#9aa0a6">'
+                     f'{escape(d.label)}</text>')
+        return "".join(s)
     if d.type == "resistor":
         w = d.w or 16.0
         h = d.h or 7.0
