@@ -135,6 +135,17 @@ def test_routes_avoid_numbered_pin_pads():
                 assert not intersects
 
 
+def test_wire_tracks_stay_inside_canvas():
+    lib = Library.load()
+    diagram = Diagram.model_validate(yaml.safe_load(ROUTING_EXAMPLE.read_text()))
+    geo = build(diagram, lib)
+
+    for wire in geo.wires:
+        for x, y in wire.points:
+            assert 0 <= x < geo.width
+            assert 0 <= y < geo.height
+
+
 def test_example_renders_svg():
     diagram, lib = _load()
     svg = render(build(diagram, lib))

@@ -459,6 +459,23 @@ def build(diagram: Diagram, lib: Library, theme: Theme = DEFAULT_THEME) -> Geome
     for c in cards:
         xs += [c.box.x, c.box.right]
         ys += [c.box.y, c.box.bottom]
+    shift_x = max(0.0, LEFT - min(xs)) if xs else 0.0
+    shift_y = max(0.0, TOP - min(ys)) if ys else 0.0
+    if shift_x or shift_y:
+        for part in placed.values():
+            part.box.x += shift_x
+            part.box.y += shift_y
+            for pin in part.pins:
+                pin.x += shift_x
+                pin.y += shift_y
+        for wire in wires:
+            wire.points = [(x + shift_x, y + shift_y)
+                           for x, y in wire.points]
+        for card in cards:
+            card.box.x += shift_x
+            card.box.y += shift_y
+        xs = [x + shift_x for x in xs]
+        ys = [y + shift_y for y in ys]
     width = (max(xs) if xs else 400) + LEFT
     # leave a clear gap below the workspace, then room for the legend band
     height = (max(ys) if ys else 300) + 56 + 52
